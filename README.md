@@ -33,8 +33,9 @@ The page reads `status.json` from the `data` branch of this repository.
 The file is written hourly by a CronJob running inside the cluster
 (`episerve-k8s/apps/status-page`). The page marks the data as outdated
 after 2.5 hours and re-fetches every 10 minutes. If the CronJob cannot read the
-previous file (other than "not found"), it publishes nothing, so that the
-history is not overwritten.
+previous file (including "not found"), it publishes nothing, so that the
+history is not overwritten. If the `data` branch is lost, recreate it with a
+`status.json` that contains `{"schema": 1, "history": {}}`.
 
 ## Development
 
