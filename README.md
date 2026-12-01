@@ -21,7 +21,7 @@ Static status page for the EPISERVE platform, served with GitHub Pages.
   ran successfully, on time and has a next run), each with a 30-day bar. Below
   "All flows": how many last runs were OK and how many flows are scheduled,
   plus one line per flow with an error.
-- Specs: for each spec (`model-card`, `fdo`) the release and schema versions
+- Specs: for each spec (`model-card`, `fdo`, `pathogen-card`) the release and schema versions
   on GitHub, in the data hub sync check and in the API server, marked as OK, behind,
   invalid or unknown.
 

@@ -86,7 +86,7 @@ function specsTable(specs) {
   const body = el("tbody");
   const latest = specs && typeof specs.latest === "string" ? specs.latest : null;
   const rows = specs && Array.isArray(specs.rows) && specs.rows.length
-    ? specs.rows : [{ spec: "model-card" }, { spec: "fdo" }];
+    ? specs.rows : [{ spec: "model-card" }, { spec: "fdo" }, { spec: "pathogen-card" }];
   for (const r of rows) {
     const c = specCells(specs ? r : undefined, latest);
     const tr = el("tr");
