@@ -43,11 +43,8 @@ export function banner(status, now) {
   }
   const items = Object.values(status.items || {});
   const flows = Array.isArray(status.flows) ? status.flows : [];
-  if (items.some((i) => i && i.ok === false) || flows.some((f) => f && f.ok === false)) {
-    return { level: "down", text: "Partial outage" };
-  }
   if (!componentsStatus(status.items).ok || !flowsStatus(status.items, flows).ok ||
-      items.some((i) => !i || typeof i.ok !== "boolean")) {
+      items.some((i) => !i || i.ok !== true) || flows.some((f) => f && f.ok === false)) {
     return { level: "down", text: "Partial outage" };
   }
   if (status.alerts && status.alerts.critical > 0) {
@@ -123,6 +120,11 @@ export function barSummary(days) {
  * Returns:
  *   -1, 0, or 1, or null when either release is invalid.
  */
+/** Whether a value is a release version compareRelease understands. */
+function isRelease(v) {
+  return compareRelease(v, v) !== null;
+}
+
 export function compareRelease(a, b) {
   const parse = (v) => typeof v === "string" && v.match(/^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/);
   const x = parse(a), y = parse(b);
@@ -187,7 +189,7 @@ export function specCells(row, latest) {
     let text = `${rel}${cat.valid}/${cat.total} valid`;
     if (cat.warnings > 0) text += ` (${cat.warnings} with warnings)`;
     if (cat.valid < cat.total) catalog = { level: "invalid", text: `${text}${DOT}invalid` };
-    else if (compareRelease(latest, latest) === null || cat.releases.some((r) => compareRelease(r, latest) === null)) catalog = { level: "unknown", text };
+    else if (!isRelease(latest) || cat.releases.some((r) => compareRelease(r, latest) === null)) catalog = { level: "unknown", text };
     else if (cat.releases.some((r) => compareRelease(r, latest) < 0)) catalog = { level: "behind", text: `${text}${DOT}behind` };
     else catalog = { level: "ok", text };
   }
