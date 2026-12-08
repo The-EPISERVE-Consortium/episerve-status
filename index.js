@@ -97,7 +97,7 @@ function specsTable(specs) {
   const body = el("tbody");
   const latest = specs && typeof specs.latest === "string" ? specs.latest : null;
   const rows = specs && Array.isArray(specs.rows) && specs.rows.length
-    ? specs.rows : [{ spec: "model-card" }, { spec: "fdo" }, { spec: "pathogen-card" }, { spec: "benchmark-definition" }];
+    ? specs.rows : [{ spec: "model-card" }, { spec: "fdo" }, { spec: "pathogen-card" }, { spec: "scenario-card" }, { spec: "benchmark-definition" }];
   for (const row of rows) {
     const r = row && typeof row === "object" ? row : {};
     const c = specCells(specs ? r : undefined, latest);
