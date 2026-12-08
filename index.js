@@ -1,18 +1,10 @@
-import { banner, alertsLine, lastDays, barSummary, dayLabel, specCells, componentsStatus, flowsSummary, nextUpdate } from "./render.js";
+import { banner, alertsLine, lastDays, barSummary, dayLabel, specCells, componentsStatus, flowsStatus, nextUpdate, sourceUrl } from "./render.js";
 
 const RAW_URL =
   "https://raw.githubusercontent.com/The-EPISERVE-Consortium/episerve-status/data/status.json";
 const REFRESH_MS = 10 * 60 * 1000;
 
-// ?src= accepts only a same-origin relative path, e.g. sample.json.
-function sourceUrl() {
-  const src = new URLSearchParams(location.search).get("src");
-  if (src && /^[A-Za-z0-9._/-]+$/.test(src) && !src.startsWith("/") &&
-      !src.includes("..") && !src.includes("//")) {
-    return src;
-  }
-  return `${RAW_URL}?t=${Date.now()}`;
-}
+const FETCH_TIMEOUT_MS = 15000;
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -34,11 +26,21 @@ function when(iso, short) {
 }
 
 // Status dot: colour plus glyph plus text label (never colour only).
+/**
+ * Creates a labeled status indicator.
+ *
+ * Args:
+ *   ok: Boolean health state, or an unknown value.
+ *
+ * Returns:
+ *   The status indicator element.
+ */
 function dot(ok) {
-  const d = el("span", `dot ${ok ? "ok" : "down"}`, ok ? "\u2713" : "\u2715");
+  const label = ok === true ? "OK" : ok === false ? "Down" : "Unknown";
+  const d = el("span", `dot ${ok === true ? "ok" : ok === false ? "down" : "nodata"}`, ok === true ? "\u2713" : ok === false ? "\u2715" : "\u2013");
   d.setAttribute("role", "img");
-  d.setAttribute("aria-label", ok ? "OK" : "Down");
-  d.title = ok ? "OK" : "Down";
+  d.setAttribute("aria-label", label);
+  d.title = label;
   return d;
 }
 
@@ -50,8 +52,17 @@ const SPEC_DOTS = {
   notrecorded: ["nodata", "\u2013", "Not recorded"],
 };
 
+/**
+ * Creates a labeled specification status indicator.
+ *
+ * Args:
+ *   level: Specification status level.
+ *
+ * Returns:
+ *   The status indicator element.
+ */
 function specDot(level) {
-  const [cls, glyph, label] = SPEC_DOTS[level];
+  const [cls, glyph, label] = SPEC_DOTS[level] || SPEC_DOTS.unknown;
   const d = el("span", `dot ${cls}`, glyph);
   d.setAttribute("role", "img");
   d.setAttribute("aria-label", label);
@@ -87,7 +98,8 @@ function specsTable(specs) {
   const latest = specs && typeof specs.latest === "string" ? specs.latest : null;
   const rows = specs && Array.isArray(specs.rows) && specs.rows.length
     ? specs.rows : [{ spec: "model-card" }, { spec: "fdo" }, { spec: "pathogen-card" }];
-  for (const r of rows) {
+  for (const row of rows) {
+    const r = row && typeof row === "object" ? row : {};
     const c = specCells(specs ? r : undefined, latest);
     const tr = el("tr");
     const th = el("th", "", r.spec);
@@ -120,11 +132,24 @@ function itemsOf(status, group) {
   return Object.entries(status.items || {}).filter(([, v]) => v.group === group);
 }
 
+/**
+ * Creates a service row with status and history.
+ *
+ * Args:
+ *   status: Collected status data.
+ *   key: Service identifier.
+ *   v: Service details.
+ *   now: Current time.
+ *   word: Labels for healthy and unhealthy states.
+ *
+ * Returns:
+ *   The service row element.
+ */
 function barRow(status, key, v, now, word) {
   const r = el("div", "row");
   r.append(el("span", "", v.name));
   const st = el("span", "status");
-  st.append(dot(v.ok), document.createTextNode(v.ok ? word[0] : word[1]));
+  st.append(dot(v.ok), document.createTextNode(v.ok === true ? word[0] : v.ok === false ? word[1] : "unknown"));
   r.append(st, bar(status.history, key, now));
   return r;
 }
@@ -174,13 +199,13 @@ function render(status, now) {
   cr.append(cs, bar(status.history, "prefect.components", now));
   pre.append(cr);
 
-  const fs = flowsSummary(status.flows);
+  const fs = flowsStatus(status.items, status.flows);
   const fr = el("div", "row");
   fr.append(el("span", "", "All flows"));
   const fst = el("span", "status");
   const n = fs.errors.length;
   fst.append(dot(fs.ok), document.createTextNode(
-    fs.ok ? "up" : n ? `${n} error${n === 1 ? "" : "s"}` : "no flows"));
+    fs.ok ? "up" : n ? `${n} error${n === 1 ? "" : "s"}` : fs.total ? "down" : "no flows"));
   fr.append(fst, bar(status.history, "prefect.flows", now));
   const det = el("div", "rowdetail");
   det.append(el("div", "", `${fs.lastOk} of ${fs.total} last runs OK · ${fs.scheduled} of ${fs.total} scheduled`));
@@ -199,16 +224,41 @@ function render(status, now) {
   }
 }
 
+let lastStatus = null;
+let refreshing = false;
+
+/**
+ * Fetches and renders fresh status data, retaining the last successful result.
+ *
+ * Returns:
+ *   A promise that resolves when the refresh has finished.
+ */
 async function refresh() {
-  let status = null;
+  if (refreshing) return;
+  refreshing = true;
   try {
-    const r = await fetch(sourceUrl(), { cache: "no-store" });
-    if (r.ok) status = await r.json();
+    const r = await fetch(sourceUrl(location.search, `${RAW_URL}?t=${Date.now()}`), {
+      cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!r.ok) throw new Error(`Status request failed: ${r.status}`);
+    const status = await r.json();
+    if (!status || typeof status !== "object" || Array.isArray(status) ||
+        !status.items || typeof status.items !== "object" || Array.isArray(status.items) ||
+        !Object.values(status.items).every((item) => item && typeof item === "object" && !Array.isArray(item)) ||
+        !Array.isArray(status.flows) || !status.flows.every((flow) => flow && typeof flow === "object" && !Array.isArray(flow))) {
+      throw new Error("Invalid status data");
+    }
+    render(status, new Date());
+    lastStatus = status;
   } catch (e) {
-    status = null;
+    render(lastStatus, new Date());
+  } finally {
+    refreshing = false;
   }
-  render(status, new Date());
 }
 
 refresh();
 setInterval(refresh, REFRESH_MS);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refresh();
+});

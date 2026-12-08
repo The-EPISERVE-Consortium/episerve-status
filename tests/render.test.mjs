@@ -2,13 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   STALE_MS, isStale, banner, alertsLine, dayColour, lastDays, barSummary, dayLabel,
-  compareRelease, specCells, componentsStatus, flowsSummary, nextUpdate,
+  compareRelease, specCells, componentsStatus, flowsSummary, flowsStatus, nextUpdate, sourceUrl,
 } from "../render.js";
 
 const now = new Date("2026-11-26T18:00:00Z");
 const ago = (min) => new Date(now.getTime() - min * 60000).toISOString();
-const fresh = (items = { a: { ok: true } }, flows = []) => ({
-  generated_at: ago(10), items, flows,
+const fresh = (items = { a: { ok: true } }, flows = [{ ok: true }]) => ({
+  generated_at: ago(10), items: { "prefect.server": { ok: true }, "prefect.worker": { ok: true },
+    "prefect.database": { ok: true }, "prefect.scheduler": { ok: true }, ...items }, flows,
 });
 
 test("stale constant is 2.5 hours", () => {
@@ -274,4 +275,44 @@ test("nextUpdate: next :05 UTC after now", () => {
   assert.equal(nextUpdate(new Date("2026-11-26T21:04:59Z")).toISOString(), "2026-11-26T21:05:00.000Z");
   assert.equal(nextUpdate(new Date("2026-11-26T21:05:00Z")).toISOString(), "2026-11-26T22:05:00.000Z");
   assert.equal(nextUpdate(new Date("2026-11-26T23:30:00Z")).toISOString(), "2026-11-27T00:05:00.000Z");
+});
+
+test("release comparison handles prereleases and invalid versions", () => {
+  assert.equal(compareRelease("0.14.0-rc.1", "0.14.0"), -1);
+  assert.equal(compareRelease("0.14.0-rc.2", "0.14.0-rc.10"), -1);
+  assert.equal(compareRelease("0.14.0+build", "0.14.0"), 0);
+  assert.equal(compareRelease(null, "0.14.0"), null);
+});
+
+test("schema comparison accepts supersets and arbitrary ordering", () => {
+  const c = specCells(row({ github: { release: "0.7.1", versions: ["v2", "v10"] },
+    api: { release: "0.7.1", versions: ["v10", "v2", "1"] } }), "0.7.1");
+  assert.equal(c.api.level, "ok");
+});
+
+test("malformed spec sources do not discard other cells", () => {
+  const c = specCells(row({ github: { release: "0.7.1" }, catalog: { total: 1, valid: 1 } }), "0.7.1");
+  assert.equal(c.github.level, "unknown");
+  assert.equal(c.api.level, "unknown");
+  assert.equal(c.catalog.level, "unknown");
+  assert.equal(specCells(row({ api: { versions: ["1"] } }), "0.7.1").api.level, "unknown");
+});
+
+test("banner and aggregates agree for missing components and flows", () => {
+  const status = fresh();
+  delete status.items["prefect.scheduler"];
+  assert.equal(componentsStatus(status.items).ok, false);
+  assert.equal(banner(status, now).level, "down");
+  const failed = fresh({ "prefect.components": { ok: false }, "prefect.flows": { ok: false } });
+  assert.equal(componentsStatus(failed.items).ok, false);
+  assert.equal(flowsStatus(failed.items, failed.flows).ok, false);
+  assert.equal(banner(failed, now).level, "down");
+  assert.equal(banner(fresh({}, []), now).level, "down");
+});
+
+test("source path accepts only safe relative paths", () => {
+  assert.equal(sourceUrl("?src=fixtures/status.json", "fallback"), "fixtures/status.json");
+  for (const path of ["../status.json", "/status.json", "a//b", "https://evil.test", "a?b", "a%2fb/../c"]) {
+    assert.equal(sourceUrl(`?src=${encodeURIComponent(path)}`, "fallback"), "fallback");
+  }
 });

@@ -37,6 +37,10 @@ previous file (including "not found"), it publishes nothing, so that the
 history is not overwritten. If the `data` branch is lost, recreate it with a
 `status.json` that contains `{"schema": 1, "history": {}}`.
 
+If a refresh fails, the page keeps the last successfully displayed data for
+the current browser session and marks it outdated once it is too old. The
+first load still requires access to the data source.
+
 ## Development
 
 No build step and no dependencies. `render.js` holds the pure logic,
