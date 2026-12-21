@@ -316,3 +316,8 @@ test("source path accepts only safe relative paths", () => {
     assert.equal(sourceUrl(`?src=${encodeURIComponent(path)}`, "fallback"), "fallback");
   }
 });
+
+test("a required deployment without a schedule reads not scheduled", () => {
+  const flow = { name: "maintenance", ok: false, required: true, last_state: "none", next_run: null };
+  assert.deepEqual(flowsSummary([flow]).errors, [{ name: "maintenance", reason: "not scheduled" }]);
+});

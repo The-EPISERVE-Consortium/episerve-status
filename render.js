@@ -226,6 +226,7 @@ export function componentsStatus(items) {
 
 // Why a flow is not OK, most specific first.
 function flowError(f) {
+  if (f.required && !f.next_run) return "not scheduled";
   if (f.last_state === "failed") return "last run failed";
   if (f.last_state !== "ok") return "never ran";
   if (!f.next_run) return "not scheduled";
